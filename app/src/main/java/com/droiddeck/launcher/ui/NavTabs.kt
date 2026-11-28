@@ -26,7 +26,8 @@ internal object DeveloperTools {
 
 internal object NavTabs {
     const val MORE = "more"
-    val ALL = listOf("steam", "desktop", "games", "downloads", "setup", "updates", "stores", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "android-apps", "agent")
+    // [cn28 定制] 只保留「桌面」与「设置」两个页，其余（Steam/游戏/商店/下载…）全部去掉
+    val ALL = listOf("desktop", "setup")
     val DEFAULT_SHELVED = setOf("stores", "soundtracks", "components", "storage", "sync", "decky", "boot-movies", "agent")
     val DEFAULT_HIDDEN = setOf("android-apps", "agent")
     private val SHELVED_WHEN_NEW = setOf("storage", "sync", "decky", "boot-movies", "agent")

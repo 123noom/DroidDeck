@@ -129,7 +129,8 @@ internal fun DesktopPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
         scrim = { lifted ->
             WallFade()
             Box(Modifier.graphicsLayer { val v = lifted(); alpha = 1f - v; translationY = -12.dp.toPx() * v }) {
-                DesktopDock(s, a, installed, apps, openFrom = ::openFrom)
+                // [cn28 定制] 隐藏「模拟器与应用」整块：桌面只留标题 + 安装/打开桌面
+            if (false) DesktopDock(s, a, installed, apps, openFrom = ::openFrom)
             }
         },
         words = {

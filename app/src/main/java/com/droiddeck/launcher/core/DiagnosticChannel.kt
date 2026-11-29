@@ -69,20 +69,41 @@ object DiagnosticChannel {
             val path = requestLine.split(" ").getOrNull(1) ?: "/"
 
             var token = ""
+            var contentLength = 0
             while (true) {
                 val line = reader.readLine() ?: break
                 if (line.isEmpty()) break
                 if (line.startsWith("X-DD-Token:", ignoreCase = true)) {
                     token = line.substringAfter(":").trim()
                 }
+                if (line.startsWith("Content-Length:", ignoreCase = true)) {
+                    contentLength = line.substringAfter(":").trim().toIntOrNull() ?: 0
+                }
             }
+
+            // cn46：读请求体（/run 的命令、/file 的写入内容都走这里）
+            val reqBody = if (contentLength > 0 && contentLength <= 8 * 1024 * 1024) {
+                val buf = CharArray(contentLength)
+                var read = 0
+                while (read < contentLength) {
+                    val n = reader.read(buf, read, contentLength - read)
+                    if (n <= 0) break
+                    read += n
+                }
+                String(buf, 0, read)
+            } else ""
 
             val body = when {
                 token != TOKEN -> "unauthorized\n需要请求头 X-DD-Token: $TOKEN\n"
                 path.startsWith("/ping") -> "dd-diagnostic ok\n"
                 path.startsWith("/state") -> state(ctx)
                 path.startsWith("/log") -> logs(ctx)
-                else -> "可用路径:\n  /ping   存活检查\n  /state  当前状态\n  /log    最近日志\n"
+                path.startsWith("/run") -> runCommand(ctx, reqBody)
+                path.startsWith("/file") -> fileOp(ctx, path, reqBody)
+                else -> "可用路径:\n  /ping   存活检查\n  /state  当前状态\n  /log    最近日志\n" +
+                    "  POST /run   请求体=命令，在 linuxfs 目录下执行（App 权限）\n" +
+                    "  GET  /file?path=<相对路径>        读文件\n" +
+                    "  POST /file?path=<相对路径>        写入（请求体=内容）\n"
             }
             write(socket, body)
         } catch (e: Exception) {
@@ -143,5 +164,55 @@ object DiagnosticChannel {
         }
         if (out.isEmpty()) out.append("没有找到日志文件。\n桌面启动后日志会出现在 linuxfs/tmp/ 下。\n")
         return out.toString()
+    }
+
+    /**
+     * cn46：在 linuxfs 目录下执行命令（App 权限 = 能改整个 Linux 系统）。
+     * 注意：这是 App 自己的权限，不是 root，动不了安卓系统本身。
+     */
+    private fun runCommand(ctx: Context, cmd: String): String {
+        if (cmd.isBlank()) return "空命令。用法：POST /run，请求体=要执行的命令\n"
+        val root = File(ctx.filesDir, "linuxfs")
+        return runCatching {
+            val p = Runtime.getRuntime().exec(arrayOf("/system/bin/sh", "-c", cmd), null, root)
+            val out = p.inputStream.bufferedReader().readText()
+            val err = p.errorStream.bufferedReader().readText()
+            val finished = p.waitFor(25, java.util.concurrent.TimeUnit.SECONDS)
+            if (!finished) {
+                p.destroy()
+                "#超时（25 秒未结束）\n$out$err"
+            } else {
+                "#rc=${p.exitValue()}\n$out$err"
+            }
+        }.getOrElse { "执行失败: ${it.message}\n" }
+    }
+
+    /**
+     * cn46：读写 linuxfs 里的文件。
+     *  GET  /file?path=root/.config/xxx     → 读出内容
+     *  POST /file?path=root/.config/xxx     → 请求体写入
+     * 路径被限制在 linuxfs 内，越界一律拒绝。
+     */
+    private fun fileOp(ctx: Context, path: String, body: String): String {
+        val root = File(ctx.filesDir, "linuxfs").canonicalFile
+        val raw = path.substringAfter("path=", "").substringBefore('&')
+        val rel = runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrElse { raw }
+        if (rel.isBlank()) return "缺 path 参数。例：/file?path=root/.config/kdeglobals\n"
+        val target = File(root, rel).canonicalFile
+        if (!target.path.startsWith(root.path)) return "拒绝：路径越界（只能改 linuxfs 里的文件）\n"
+        return if (body.isEmpty()) {
+            when {
+                !target.exists() -> "不存在: $rel\n"
+                target.isDirectory -> "这是目录: $rel\n"
+                target.length() > 2L * 1024 * 1024 -> "文件太大（>2MB），拒绝读取\n"
+                else -> runCatching { target.readText() }.getOrElse { "读取失败: ${it.message}\n" }
+            }
+        } else {
+            runCatching {
+                target.parentFile?.mkdirs()
+                target.writeText(body)
+                "已写入 $rel（${body.toByteArray(Charsets.UTF_8).size} 字节）\n"
+            }.getOrElse { "写入失败: ${it.message}\n" }
+        }
     }
 }

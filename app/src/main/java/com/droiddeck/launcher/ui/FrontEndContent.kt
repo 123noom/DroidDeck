@@ -275,7 +275,8 @@ private fun Content(
         return
     }
     if (selected == "steam") {
-        SteamHome(s, a, modifier)
+        // cn46 定制：办公版不展示 Steam 游戏墙，统一落到桌面页
+        DesktopPage(s, a, modifier, onSelect)
         return
     }
     if (selected == "store") {

@@ -483,7 +483,12 @@ private val SETTINGS_NAV = SettingsSection.entries.map { "settings:${it.key}" }.
 @Composable
 private fun FrontEndScreenBody(s: FrontEndState, a: FrontEndActions, page: (@Composable () -> Unit)?, frontFocus: FrontFocus) {
     var selected by rememberSaveable {
-        mutableStateOf(if (s.shortcutPicker) "games" else if (NavTabs.place(s, "steam") == TabPlace.HIDDEN) navigationKeys(s).first { it != "components" } else "steam")
+        // cn46 定制：默认进「桌面」页（办公入口），不再默认打开 Steam 游戏墙
+        mutableStateOf(
+            if (s.shortcutPicker) "games"
+            else if (NavTabs.place(s, "desktop") != TabPlace.HIDDEN) "desktop"
+            else navigationKeys(s).first { it != "components" }
+        )
     }
     LaunchedEffect(s.shortcutPicker) { if (s.shortcutPicker) selected = "games" }
     LaunchedEffect(s.navigate) {

@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
+    <!-- cn43：局域网明文通道（手机 → 电脑 192.168.1.8:8899 的补丁/诊断/远程命令）。
+         之前这份白名单只存在于手机的 cn26 包里，靠 apk后处理.sh 手贴；云端包没有，
+         装上后 dd-agent / dd-cmd 全部会被 Android 拦掉。 -->
+    <base-config cleartextTrafficPermitted="true"/>
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">127.0.0.1</domain>
         <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">192.168.1.8</domain>
     </domain-config>
 </network-security-config>

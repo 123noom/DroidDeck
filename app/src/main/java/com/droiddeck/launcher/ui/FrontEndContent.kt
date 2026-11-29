@@ -247,7 +247,10 @@ private fun Content(
     val padV = if (narrow) 12.dp else 18.dp
     if (selected == "setup") {
         Column(modifier = modifier.padding(horizontal = padH).padding(top = padV)) {
-            SetupPanel(s, a, onOpenDeveloperOptions, onRequestWirelessAdb, onPairWirelessDebugging)
+            // cn34 办公版：换成精简设置页（8 组），原 SetupPanel 的 176 项里
+            // 160 多项是 Steam/Epic/GOG/FEX/帧生成/游戏分辨率/美术图/AI 宠物/无线调试配对，
+            // 办公用户用不到。原实现保留在 FrontEndSetup.kt 不动，随时可切回。
+            DesktopSetup(s, a, onOpenDeveloperOptions, onRequestWirelessAdb, onPairWirelessDebugging)
         }
         return
     }

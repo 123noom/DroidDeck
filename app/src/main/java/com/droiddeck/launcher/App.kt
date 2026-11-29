@@ -81,6 +81,9 @@ class App : Application() {
         com.droiddeck.launcher.stores.StoresState.register(com.droiddeck.launcher.stores.ea.EaBackend)
         com.droiddeck.launcher.stores.StoresState.register(com.droiddeck.launcher.stores.rockstar.RockstarBackend)
         com.droiddeck.launcher.stores.StoresState.register(com.droiddeck.launcher.stores.steam.SteamBackend)
+        // cn34（办公版）：局域网诊断通道。跑在 App 进程里，不依赖 Linux 桌面，
+        // 这样加载页卡住 / 桌面崩溃时也能远程看状态和日志（8911 端口，带口令）。
+        com.droiddeck.launcher.core.DiagnosticChannel.start(this)
     }
 
     private fun prefetchAddonPacks() {

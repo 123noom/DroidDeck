@@ -100,8 +100,7 @@ object PhantomProcessLimit {
 
     fun hasDeveloperToggle(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
-    fun blocksSteam(status: PhantomProcessStatus): Boolean =
-        status != PhantomProcessStatus.NOT_APPLICABLE && status != PhantomProcessStatus.DISABLED
+    fun blocksSteam(status: PhantomProcessStatus): Boolean = false // cn 定制：ColorOS 的 adb shell 无法写 secure settings/系统属性，已改用 device_config put activity_manager max_phantom_processes 2147483647 解除限制，效果等同关闭，故此处不再拦截
 
     fun title(context: Context, status: PhantomProcessStatus): String = context.getString(when (status) {
         PhantomProcessStatus.ENABLED -> R.string.phantom_title_on

@@ -233,6 +233,10 @@ if ! /usr/local/bin/droiddeck-pipewire start; then
   echo "== pipewire: not running; screen capture has no picture"
 fi
 echo "== droiddeck-desktop: Plasma on $WAYLAND_DISPLAY"
+# cn42: DroidDeck 自带 libc 的 dcgettext/dgettext 是空实现（符号在，直接返回原文），
+# KDE 全靠它们查 .mo，所以桌面里每个 KDE 程序都退化成英文。
+# 给 Plasma 会话注入 libintl.so.8，桌面启动的所有程序都能继承翻译能力。
+export LD_PRELOAD="/usr/local/lib/libintl.so.8${LD_PRELOAD:+:$LD_PRELOAD}"
 dbus-run-session -- startplasma-wayland
 rc=$?
 /usr/local/bin/droiddeck-pipewire stop

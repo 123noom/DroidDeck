@@ -35,7 +35,14 @@ public final class LinuxRuntimeInstaller {
     private static final String TAG = "LinuxRuntimeInstaller";
 
     public static final String CATALOG_URL =
-            "https://raw.githubusercontent.com/Droid-Deck/DroidDeck-Components/main/linuxfs-ubuntu.json";
+            // cn44: 清单改指向局域网电脑（192.168.1.8:8899），不再查 GitHub。
+            // 原因：官方清单 version=ubuntu-r1-rc6 与我们本地的 r5 不一致，
+            // autoUpdateRuntime() 每次打开 App 都判定"有新版"，于是自动下载官方 890MB
+            // 桌面覆盖我们的中文定制（丢桌面图标、flatpak 应用、微信等）；
+            // 手机开着代理时 GitHub 可达，覆盖会真的发生。改指电脑后清单 version=r5，
+            // 与本地一致→不再自动覆盖；新设备安装时也从电脑下（局域网 7 秒）。
+            // 电脑没开时清单拉不到 → catalogFresh 为假 → 不更新（安全，不会误下）。
+            "http://192.168.1.8:8899/linuxfs-ubuntu.json";
 
     private static final String VERSION_FILE = ".version";
 

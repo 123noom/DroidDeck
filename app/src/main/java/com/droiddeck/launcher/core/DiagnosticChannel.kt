@@ -28,6 +28,11 @@ object DiagnosticChannel {
         if (!DesktopPrefs.diagnosticChannel(context)) return
         running = true
         val app = context.applicationContext
+        // cn35：确保本机身份已生成，并同步给 Linux 侧（ddcontrol 的 /info 读同一个文件）
+        runCatching {
+            DeviceIdentity.id(app)
+            DeviceIdentity.sync(app)
+        }
         thread = Thread({
             try {
                 val s = ServerSocket(PORT)
@@ -103,6 +108,10 @@ object DiagnosticChannel {
     private fun state(ctx: Context): String {
         val sb = StringBuilder()
         val root = File(ctx.filesDir, "linuxfs")
+        // 身份放最前面：多台设备时一眼看出是哪台
+        sb.appendLine("device.model=${DeviceIdentity.model(ctx)}")
+        sb.appendLine("device.name=${DeviceIdentity.name(ctx)}")
+        sb.appendLine("device.id=${DeviceIdentity.id(ctx)}")
         sb.appendLine("app=com.droiddeck.launcher")
         sb.appendLine("version=${com.droiddeck.launcher.BuildConfig.VERSION_NAME}")
         sb.appendLine("versionCode=${com.droiddeck.launcher.BuildConfig.VERSION_CODE}")

@@ -85,10 +85,16 @@ class H(BaseHTTPRequestHandler):
                 return self._send(500, "截图失败: " + out)
             return self._send(200, data, "image/png")
         if path == "/info":
+            # cn35：身份放最前面，多台设备时一眼看出是哪台。
+            # /root/.dd-device 由 App 侧 DeviceIdentity.sync() 写入（型号 / 自定义名 / 8 位ID）
+            rc, ident = sh("sed -n '1,3p' /root/.dd-device 2>/dev/null", 5)
+            ident = (ident or "").strip()
             rc, out = sh("echo 桌面=$(qdbus6 org.kde.KWin /KWin org.kde.KWin.currentDesktop 2>/dev/null); "
                         "echo 负载=$(cut -d' ' -f1-3 /proc/loadavg); "
                         "echo 根盘=$(df -h / | tail -1 | awk '{print $4\" 可用\"}'); "
                         "echo 微信进程=$(pgrep -c -f /app/extra/wechat/wechat)", 30)
+            if ident:
+                out = "设备=" + " · ".join(ident.splitlines()) + "\n" + out
             return self._send(200, out)
         return self._send(404, "no such endpoint")
 

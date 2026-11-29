@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.droiddeck.launcher.BuildConfig
 import com.droiddeck.launcher.core.CpuCores
 import com.droiddeck.launcher.core.DesktopPrefs
+import com.droiddeck.launcher.core.DeviceIdentity
 import java.io.File
 
 /**
@@ -150,6 +151,7 @@ internal fun DesktopSetup(
                 diagOn = it
                 DesktopPrefs.setDiagnosticChannel(ctx, it)
             }
+            Row2("本机标识", "${DeviceIdentity.name(ctx)} · ${DeviceIdentity.id(ctx)}", null)
             Row2("通道地址", diagnosticAddress(), null)
         }
 

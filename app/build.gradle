@@ -203,7 +203,11 @@ android {
     }
 
     androidResources {
-        ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:<dir>droiddeck-xbox:<dir>droiddeck-comet:<dir>droiddeck-ubisoft:<dir>droiddeck-rockstar:<dir>droiddeck-dirt:<dir>droiddeck-epic:<dir>directaudio:<dir>hybris'
+        // 2026-11-29 改：移除 '.*' 规则。它会丢掉所有以点开头的文件/目录，
+        // 而 /root/.config/（Dolphin 配置、远程通道自启、token）正好在点目录里
+        // → 中文/Dolphin 修复打进了 prepared-components 却在 APK 里消失。
+        // 已核对：app/src/main/assets 下没有任何以点开头的文件（0 个），移除无副作用。
+        ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:<dir>droiddeck-xbox:<dir>droiddeck-comet:<dir>droiddeck-ubisoft:<dir>droiddeck-rockstar:<dir>droiddeck-dirt:<dir>droiddeck-epic:<dir>directaudio:<dir>hybris'
     }
 
     packagingOptions {

@@ -48,6 +48,10 @@ object SessionFiles {
         "usr/local/bin/dd-restage" to "usr/local/bin/dd-restage",
         "usr/local/bin/dd-wx.sh" to "usr/local/bin/dd-wx.sh",
         "usr/local/bin/kwin_wayland_wrapper" to "usr/local/bin/kwin_wayland_wrapper",
+        // cn48：微信「选完文件什么都发生」根因是 flatpak 的 filesystem=host 不含 $HOME(= /root)；
+        // 这个脚本开机写 filesystem=home 并重写 wechat1/2 启动器，缺它微信就发不出文件。
+        "usr/local/bin/droiddeck-flatpak-persist" to "usr/local/bin/droiddeck-flatpak-persist",
+        "etc/xdg/autostart/droiddeck-flatpak-persist.desktop" to "etc/xdg/autostart/droiddeck-flatpak-persist.desktop",
         "usr/lib/firefox/defaults/pref/droiddeck.js" to "usr/lib/firefox/defaults/pref/droiddeck.js",
         "etc/xdg/autostart/droiddeck-clipboard.desktop" to "etc/xdg/autostart/droiddeck-clipboard.desktop",
         "etc/xdg/fastfetch/config.jsonc" to "etc/xdg/fastfetch/config.jsonc",

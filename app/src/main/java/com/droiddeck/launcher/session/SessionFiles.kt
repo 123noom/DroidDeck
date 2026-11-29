@@ -36,6 +36,17 @@ object SessionFiles {
         "usr/local/bin/droiddeck-first-setup" to "usr/local/bin/droiddeck-first-setup",
         "usr/local/bin/droiddeck-perf" to "usr/local/bin/droiddeck-perf",
         "usr/local/bin/droiddeck-update" to "usr/local/bin/droiddeck-update",
+        // cn45：这些原先躺在 tools/prebuilts/dd-extras/ 却没人引用 → 从没进包，
+        // 镜像一更新（官方覆盖）就全丢：远程通道、Chrome 启动器、8910 服务、
+        // CPU 放开、微信2 标记、热改工具。现在随包铺开。
+        "usr/local/bin/dd-agent.sh" to "usr/local/bin/dd-agent.sh",
+        "usr/local/bin/dd-agent-toggle.sh" to "usr/local/bin/dd-agent-toggle.sh",
+        "usr/local/bin/dd-chrome-launch" to "usr/local/bin/dd-chrome-launch",
+        "usr/local/bin/ddcontrol.py" to "usr/local/bin/ddcontrol.py",
+        "usr/local/bin/dd-mark-wechat.sh" to "usr/local/bin/dd-mark-wechat.sh",
+        "usr/local/bin/dd-more-cores" to "usr/local/bin/dd-more-cores",
+        "usr/local/bin/dd-restage" to "usr/local/bin/dd-restage",
+        "usr/local/bin/dd-wx.sh" to "usr/local/bin/dd-wx.sh",
         "usr/local/bin/kwin_wayland_wrapper" to "usr/local/bin/kwin_wayland_wrapper",
         "usr/lib/firefox/defaults/pref/droiddeck.js" to "usr/lib/firefox/defaults/pref/droiddeck.js",
         "etc/xdg/autostart/droiddeck-clipboard.desktop" to "etc/xdg/autostart/droiddeck-clipboard.desktop",

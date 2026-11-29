@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""dd-restage — 手改白名单文件后同步指纹，避免下次启动桌面被 APK 覆盖回去。
+
+背景：
+  SessionFiles.kt 的 StageLedger 会给每个铺过的文件记一行指纹，
+  格式 "size mtimeMillis executable"（例如 "5065 1795949000123 true"）。
+  启动桌面时拿指纹比对，对不上就从 APK 的 assets 重新解压覆盖。
+
+用法：
+  dd-restage usr/local/bin/droiddeck-session        # 同步一个文件
+  dd-restage usr/local/bin/droiddeck-session usr/local/bin/droiddeck-ime
+  dd-restage --check usr/local/bin/droiddeck-session # 只看会不会被覆盖，不改
+  dd-restage --check-all                            # 列出所有会被覆盖的白名单文件
+  dd-restage --all                                  # 把所有已改动的重新记一遍
+
+路径可以写绝对路径（/usr/local/bin/x）或相对路径（usr/local/bin/x），
+ledger 里存的是相对路径，脚本会自动转。
+"""
+import os
+import sys
+
+LEDGER = os.environ.get("DD_ROOT", "") + "/usr/local/.droiddeck-staged"
+ROOT = os.environ.get("DD_ROOT", "")
+
+
+def mark(path):
+    """复刻 Java 的 File.length() + File.canExecute()（cn39 起不再用 mtime）。
+
+    原来带 mtime，但 Android 存的是整秒、文件实际是整秒+毫秒，永远对不上，
+    导致每次启动桌面全量重铺。改成只用大小 + 可执行位，和 App 侧保持一致。
+    """
+    st = os.stat(path)
+    return "%d %s" % (st.st_size, "true" if st.st_mode & 0o111 else "false")
+
+
+def normalize(arg):
+    return arg.lstrip("/")
+
+
+def read_ledger():
+    if not os.path.exists(LEDGER):
+        return None, []
+    with open(LEDGER, encoding="utf-8", errors="replace") as f:
+        lines = f.read().splitlines()
+    if not lines:
+        return None, []
+    return lines[0], lines[1:]
+
+
+def parse(lines):
+    """返回 {relative: mark}，保持顺序"""
+    out = {}
+    for line in lines:
+        if "\t" not in line:
+            continue
+        rel, mk = line.split("\t", 1)
+        out[rel] = mk
+    return out
+
+
+def write_ledger(identity, marks):
+    body = [identity] + ["%s\t%s" % (k, v) for k, v in marks.items()]
+    tmp = LEDGER + ".dd-restage"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(body) + "\n")
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, LEDGER)
+
+
+def main(argv):
+    if not argv:
+        print(__doc__)
+        return 2
+
+    identity, raw = read_ledger()
+    if identity is None:
+        print("找不到 ledger：%s" % LEDGER)
+        print("说明这个系统还没铺过文件，或者路径不对。直接重启桌面让它铺一次再来。")
+        return 1
+    marks = parse(raw)
+
+    if argv[0] == "--check-all":
+        print("=== 会被 APK 覆盖的文件 ===")
+        stale = 0
+        for rel in marks:
+            target = ROOT + "/" + rel
+            if not os.path.isfile(target):
+                print("  缺失    %s" % rel)
+                stale += 1
+                continue
+            cur = mark(target)
+            if marks[rel] != cur:
+                print("  已改动  %s" % rel)
+                print("          记录: %s" % marks[rel])
+                print("          实际: %s" % cur)
+                stale += 1
+        print("\n合计 %d 个（这些下次启动桌面会被还原）" % stale)
+        return 0
+
+    check_only = False
+    args = list(argv)
+    if args[0] == "--check":
+        check_only = True
+        args = args[1:]
+    elif args[0] == "--all":
+        args = [rel for rel in marks if os.path.isfile(ROOT + "/" + rel) and marks[rel] != mark(ROOT + "/" + rel)]
+
+    if not args:
+        print("没有需要处理的文件。")
+        return 0
+
+    changed = 0
+    for arg in args:
+        rel = normalize(arg)
+        target = ROOT + "/" + rel
+        if not os.path.isfile(target):
+            print("跳过（文件不存在）: %s" % rel)
+            continue
+        cur = mark(target)
+        was = marks.get(rel)
+        if was == cur:
+            print("无需处理（指纹已一致）: %s" % rel)
+            continue
+        if check_only:
+            print("会被覆盖: %s" % rel)
+            print("  记录: %s" % (was or "(ledger 里没有)"))
+            print("  实际: %s" % cur)
+            continue
+        marks[rel] = cur
+        changed += 1
+        print("已同步: %s" % rel)
+        print("  新指纹: %s" % cur)
+
+    if check_only or not changed:
+        return 0
+
+    try:
+        write_ledger(identity, marks)
+        print("\n写回 ledger 成功（%d 项）。现在重启桌面也不会被覆盖了。" % changed)
+    except Exception as e:
+        print("\n写 ledger 失败: %s" % e)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

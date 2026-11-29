@@ -178,7 +178,7 @@ private fun DesktopDock(
     val pal = LocalPalette.current
     val narrow = LocalNarrowPane.current
     // [cn47 定制] 不显示「可安装的模拟器」卡片（办公版不做游戏）
-    val available = emptyList<com.droiddeck.launcher.frontend.Emulator>()
+    val available = emptyList<Library.Emulator>()
     val flatpaks = com.droiddeck.launcher.store.StoreState.installed.filter { f -> apps.none { it.key == "flatpak:${f.id}" } }
     val keys = installed.map { "emu:${it.id}" } + apps.map { "user:${it.key}" } + flatpaks.map { "flatpak:${it.id}" }
     var lastAt by remember { mutableStateOf<Rect?>(null) }

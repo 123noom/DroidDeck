@@ -1,0 +1,59 @@
+#!/bin/bash
+# DroidDeck 在线更新器（2026-11-28）
+# 每次进入 Linux 桌面时在后台运行，检查电脑上的补丁清单，有新补丁就自动应用。
+# 电脑不在线时静默退出，不影响任何使用。
+set -u
+
+UPDATE_BASE="${DD_UPDATE_BASE:-http://192.168.1.8:8899}"
+STATE=/root/.config/droiddeck-update-state
+TMP=/tmp/droiddeck-update
+
+log() { echo "== update: $*"; }
+
+# 15 秒后开始（不拖慢桌面启动）
+sleep 15
+
+mkdir -p "$TMP" "$(dirname "$STATE")"
+
+# 取清单；取不到就静默退出
+if ! curl -sf --max-time 20 -o "$TMP/patch.json" "$UPDATE_BASE/patch.json"; then
+  log "清单取不到（电脑可能没开），跳过"
+  exit 0
+fi
+
+want=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$TMP/patch.json" | head -1)
+have=$(cat "$STATE" 2>/dev/null | tr -dc '0-9')
+have=${have:-0}
+
+if [ -z "$want" ]; then log "清单格式不对，跳过"; exit 0; fi
+if [ "$want" -le "$have" ]; then log "已是最新 (v$have)"; exit 0; fi
+
+url=$(sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/patch.json" | head -1)
+sha=$(sed -n 's/.*"sha256"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/patch.json" | head -1)
+[ -n "$url" ] || { log "清单缺 url"; exit 0; }
+
+log "发现新补丁 v$want，开始下载"
+if ! curl -sf --max-time 600 -o "$TMP/patch.tar.zst" "$url"; then
+  log "下载失败"; exit 0
+fi
+
+if [ -n "$sha" ]; then
+  got=$(sha256sum "$TMP/patch.tar.zst" | cut -d' ' -f1)
+  if [ "$got" != "$sha" ]; then
+    log "校验失败（期望 $sha 实际 $got），放弃本次更新"
+    exit 0
+  fi
+  log "校验通过"
+fi
+
+log "开始应用补丁"
+if zstd -dc "$TMP/patch.tar.zst" 2>/dev/null | tar -x -C / 2>/dev/null; then
+  echo "$want" > "$STATE"
+  log "补丁 v$want 已应用"
+else
+  log "应用失败，保持原状"
+  exit 1
+fi
+
+rm -f "$TMP/patch.tar.zst" "$TMP/patch.json" 2>/dev/null
+log "完成"

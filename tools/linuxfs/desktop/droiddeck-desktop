@@ -1,9 +1,6 @@
 #!/bin/bash
 set -u
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=KDE DESKTOP_SESSION=plasma
-# cn38: 告诉 Qt/GTK 程序去哪里找输入法。缺这几行时 fcitx5 虽然在跑，
-# 但 Konsole/Dolphin 等程序完全不会去连它 —— 表现就是「中文输入法不能用」。
-export QT_IM_MODULE=fcitx GTK_IM_MODULE=fcitx XMODIFIERS=@im=fcitx
 export KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 KDE_APPLICATIONS_AS_SCOPE=0
 export QT_QPA_PLATFORM="wayland;xcb" GDK_BACKEND=wayland,x11 SDL_VIDEODRIVER=wayland,x11
 unset QT_QPA_PLATFORMTHEME
@@ -42,9 +39,8 @@ python3 /usr/local/bin/droiddeck-desktop-programs 2>&1 | sed 's/^/[programs] /'
 # start, and a panel made before this version (Kubuntu's own, or the first SteamOS one without the
 # pager, clock and Plasma's stock pins) is set aside once so Plasma lays out the current one.
 dd_layout=/usr/share/plasma/look-and-feel/com.valve.vapor.desktop/contents/layouts
-dd_layout_installed=0
 if [ -d "$dd_layout" ]; then
-  if cat > "$dd_layout/org.kde.plasma.desktop-layout.js" <<'LAYOUT'
+  cat > "$dd_layout/org.kde.plasma.desktop-layout.js" <<'LAYOUT'
 var desktops = desktopsForActivity(currentActivity());
 for (var i = 0; i < desktops.length; i++) {
     desktops[i].wallpaperPlugin = "org.kde.image";
@@ -116,13 +112,10 @@ clock.currentConfigGroup = ["Appearance"];
 clock.writeConfig("dateFormat", "isoDate");
 panel.addWidget("org.kde.plasma.showdesktop");
 LAYOUT
-  then
-    dd_layout_installed=1
-  fi
 fi
 dd_panel_rc="${XDG_CONFIG_HOME:-$HOME/.config}/plasma-org.kde.plasma.desktop-appletsrc"
 dd_panel_stamp="${XDG_CONFIG_HOME:-$HOME/.config}/droiddeck-panel-layout"
-if [ "$dd_layout_installed" -eq 1 ] && [ "$(cat "$dd_panel_stamp" 2>/dev/null)" != steamos-2 ]; then
+if [ "$(cat "$dd_panel_stamp" 2>/dev/null)" != steamos-2 ]; then
   dd_panel_backup="$dd_panel_rc.before-steamos-2"
   [ -e "$dd_panel_backup" ] && dd_panel_backup="$dd_panel_backup.$$"
   if [ ! -f "$dd_panel_rc" ] || mv "$dd_panel_rc" "$dd_panel_backup"; then
@@ -130,12 +123,96 @@ if [ "$dd_layout_installed" -eq 1 ] && [ "$(cat "$dd_panel_stamp" 2>/dev/null)" 
   fi
 fi
 # startplasma applies this file over the session environment, and keeps what an earlier session wrote.
-kwriteconfig6 --file plasma-localerc --group Formats --key LANG "${LANG:-C.UTF-8}"
-if [ -n "${LANGUAGE:-}" ]; then
-  kwriteconfig6 --file plasma-localerc --group Translations --key LANGUAGE "$LANGUAGE"
+# 2026-11-28 定制：输入法环境 + fcitx5 自启（proot 里不读 /etc/environment，必须显式导出）
+if [ "${DD_USE_ANDROID_IME:-0}" = 1 ]; then
+  echo "== droiddeck-desktop: 输入法 = 安卓键盘桥"
 else
-  kwriteconfig6 --file plasma-localerc --group Translations --key LANGUAGE --delete
+  export GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx SDL_IM_MODULE=fcitx
+  export INPUT_METHOD=fcitx
+  export LANG="${LANG:-zh_CN.UTF-8}"
+  export LC_ALL="${LC_ALL:-zh_CN.UTF-8}"
+  export LC_MESSAGES="${LC_MESSAGES:-zh_CN.UTF-8}"
+  export TEXTDOMAINDIR="${TEXTDOMAINDIR:-/usr/share/locale}"
+  export LANGUAGE="${LANGUAGE:-zh_CN:zh}"
+  mkdir -p "$HOME/.config/autostart"
+  cat > "$HOME/.config/autostart/org.fcitx.Fcitx5.desktop" <<'FIM'
+[Desktop Entry]
+Type=Application
+Name=Fcitx 5
+Exec=fcitx5 -d --replace
+Icon=fcitx
+X-KDE-autostart-after=panel
+FIM
+  mkdir -p "$HOME/.config/fcitx5"
+  if [ ! -f "$HOME/.config/fcitx5/profile" ]; then
+  cat > "$HOME/.config/fcitx5/profile" <<'FIP'
+[Groups/0]
+Name=默认
+Default Layout=us
+DefaultIM=pinyin
+
+[Groups/0/Items/0]
+Name=keyboard-us
+Layout=
+
+[Groups/0/Items/1]
+Name=pinyin
+Layout=
+
+[GroupOrder]
+0=默认
+FIP
+  fi
+  echo "== droiddeck-desktop: 输入法 = fcitx5, LANG=$LANG"
 fi
+
+# 2026-11-28 定制：外接键盘/鼠标参数（默认不动，保持原厂手感）
+# 想把布局锁美式、鼠标加速度归零、触控板轻点：钩子里写 DD_INPUT_TWEAK=1
+if [ "${DD_INPUT_TWEAK:-0}" = 1 ]; then
+dd_kxkbrc="${XDG_CONFIG_HOME:-$HOME/.config}/kxkbrc"
+if [ ! -f "$dd_kxkbrc" ]; then
+mkdir -p "$(dirname "$dd_kxkbrc")"
+cat > "$dd_kxkbrc" <<'KXKB'
+[Layout]
+Use=true
+LayoutList=us
+Model=pc105
+VariantList=
+Options=grp:alt_shift_toggle
+KXKB
+fi
+dd_kcminputrc="${XDG_CONFIG_HOME:-$HOME/.config}/kcminputrc"
+if [ ! -f "$dd_kcminputrc" ]; then
+mkdir -p "$(dirname "$dd_kcminputrc")"
+cat > "$dd_kcminputrc" <<'KCIN'
+[Mouse]
+X11LibInputXAccelProfileFlat=false
+PointerAcceleration=0.0
+XLbInptPointerAcceleration=0.0
+XLbInptAccelProfileFlat=false
+
+[Keyboard]
+NumLock=0
+KCIN
+fi
+dd_touchpad="${XDG_CONFIG_HOME:-$HOME/.config}/touchpadxlibinputrc"
+if [ ! -f "$dd_touchpad" ]; then
+cat > "$dd_touchpad" <<'TP'
+[libinput][0][0][0]
+TapToClick=true
+NaturalScroll=false
+PointerScrollFactor=1.0
+TP
+fi
+fi
+
+# 2026-11-28 定制：默认中文界面
+kwriteconfig6 --file plasma-localerc --group Formats --key LANG "${LANG:-zh_CN.UTF-8}"
+kwriteconfig6 --file plasma-localerc --group Formats --key LC_TIME "${LANG:-zh_CN.UTF-8}"
+# 2026-11-28 定制：翻译优先级默认中文
+kwriteconfig6 --file plasma-localerc --group Translations --key LANGUAGE "${LANGUAGE:-zh_CN:zh:en_US}"
+# 2026-11-28 定制：让 KDE 记住语言选择，不被每次启动重置
+kwriteconfig6 --file plasma-localerc --group Translations --key DefaultLANG "zh_CN.UTF-8"
 cat > /usr/share/applications/droiddeck-steam-x64.desktop <<'ENTRY'
 [Desktop Entry]
 Type=Application
@@ -145,8 +222,11 @@ Exec=konsole -e /usr/local/bin/droiddeck-steam-x64
 Icon=steam
 Categories=System;
 ENTRY
-python3 /usr/local/bin/droiddeck-pad-defaults 2>&1 | sed 's/^/[pads] /'
-( while sleep 30; do python3 /usr/local/bin/droiddeck-pad-defaults 2>&1 | sed 's/^/[pads] /'; done ) &
+# 2026-11-28 定制：桌面模式默认不配手柄（要用手柄设 DD_GAMEPAD=1）
+if [ "${DD_GAMEPAD:-0}" = 1 ]; then
+  python3 /usr/local/bin/droiddeck-pad-defaults 2>&1 | sed 's/^/[pads] /'
+  ( while sleep 30; do python3 /usr/local/bin/droiddeck-pad-defaults 2>&1 | sed 's/^/[pads] /'; done ) &
+fi
 python3 /usr/local/bin/droiddeck-desktop-gpu 2>&1 | sed 's/^/[gpu] /'
 /usr/local/bin/droiddeck-desktop-window-rules 2>&1 | sed 's/^/[rules] /'
 ( python3 /usr/local/bin/droiddeck-library-perms 2>&1 | sed 's/^/[perms] /' ) &
@@ -159,22 +239,32 @@ Exec=/usr/local/bin/droiddeck-ime
 NoDisplay=true
 X-KDE-Wayland-VirtualKeyboard=true
 ENTRY
+# 2026-11-28 定制：外接键盘场景默认用 fcitx5（安卓键盘桥不弹虚拟键盘，物理键盘打不了中文）
+# 要用回安卓键盘（触屏打字）：钩子里写 export DD_USE_ANDROID_IME=1
 input_method=$(kreadconfig6 --file kwinrc --group Wayland --key InputMethod 2>/dev/null)
-case $input_method in
-  ''|*/droiddeck-ime.desktop) kwriteconfig6 --file kwinrc --group Wayland --key InputMethod /usr/local/share/applications/droiddeck-ime.desktop ;;
-esac
+if [ "${DD_USE_ANDROID_IME:-0}" = 1 ]; then
+  case $input_method in
+    ''|*/droiddeck-ime.desktop) kwriteconfig6 --file kwinrc --group Wayland --key InputMethod /usr/local/share/applications/droiddeck-ime.desktop ;;
+  esac
+else
+  for dd_ime in /usr/share/applications/fcitx5-wayland-launcher.desktop /usr/share/applications/org.fcitx.Fcitx5.desktop; do
+    if [ -f "$dd_ime" ]; then
+      kwriteconfig6 --file kwinrc --group Wayland --key InputMethod "$dd_ime"
+      echo "== droiddeck-desktop: 输入法 = fcitx5 ($dd_ime)"
+      break
+    fi
+  done
+fi
 python3 /usr/local/bin/droiddeck-open --install 2>&1 | sed 's/^/[open] /'
 export APPIMAGE_EXTRACT_AND_RUN=1
 [ -e /etc/xdg/kiorc ] || printf '[Executable scripts]\nbehaviourOnLaunch=execute\n' >/etc/xdg/kiorc 2>/dev/null
 desktop_dir=$(xdg-user-dir DESKTOP 2>/dev/null); [ -n "$desktop_dir" ] && [ "$desktop_dir" != "$HOME" ] || desktop_dir=$HOME/Desktop
 if [ ! -e "$HOME/.config/droiddeck-desktop-icons" ]; then
   mkdir -p "$desktop_dir" "$HOME/.config"
-  cp -f /usr/share/applications/droiddeck-return-gaming.desktop "$desktop_dir/Return.desktop" 2>/dev/null
-  cp -f /usr/share/applications/steamdeck-steam.desktop "$desktop_dir/steam.desktop" 2>/dev/null
-  chmod +x "$desktop_dir"/*.desktop 2>/dev/null
+  # 2026-11-28 定制：桌面电脑不放「返回游戏」「Steam 大屏」图标
   touch "$HOME/.config/droiddeck-desktop-icons"
 fi
-[ -f "$desktop_dir/Return.desktop" ] && cp -f /usr/share/applications/droiddeck-return-gaming.desktop "$desktop_dir/Return.desktop" 2>/dev/null
+# 2026-11-28 定制：不再维护「返回游戏」图标（当电脑用）
 if command -v flatpak >/dev/null 2>&1 && [ ! -d /var/lib/pacman ]; then
   FLATPAK_BWRAP=/usr/local/bin/droiddeck-bwrap flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 &
 fi
@@ -211,7 +301,13 @@ if [ -f "$HOME/.droiddeck-remote-run" ]; then
 fi
 if [ "$(cat /usr/share/droiddeck/kwin-compositor 2>/dev/null)" = opengl ]; then
   unset LIBGL_ALWAYS_SOFTWARE QT_QUICK_BACKEND
+  # 2026-11-28 定制：DD_KWIN_SOFTWARE=1 时桌面合成器改软件渲染（绕开 zink 的显存报错）
+  if [ "${DD_KWIN_SOFTWARE:-0}" = 1 ]; then
+    export KWIN_COMPOSE=Q
+    echo "== droiddeck-desktop: KWin 软件渲染（DD_KWIN_SOFTWARE=1）"
+  else
   export KWIN_COMPOSE=O2 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink LIBGL_KOPPER_DRI2=true
+  fi
   # On the system PowerVR driver, Firefox's hardware WebRender on zink leaves stale, half-drawn
   # frames; its software renderer draws correctly.
   [ "${DD_STEAM_GL_PRESENT:-}" = 1 ] && export MOZ_ACCELERATED=0
@@ -233,16 +329,12 @@ if ! /usr/local/bin/droiddeck-pipewire start; then
   echo "== pipewire: not running; screen capture has no picture"
 fi
 echo "== droiddeck-desktop: Plasma on $WAYLAND_DISPLAY"
-# cn42: DroidDeck 自带 libc 的 dcgettext/dgettext 是空实现（符号在，直接返回原文），
-# KDE 全靠它们查 .mo，所以桌面里每个 KDE 程序都退化成英文。
-# 给 Plasma 会话注入 libintl.so.8，桌面启动的所有程序都能继承翻译能力。
+# cn42: 给 Plasma 会话注入 libintl.so.8，桌面启动的所有程序都能继承翻译能力。
+# DroidDeck 自带 libc 的 dcgettext/dgettext 是空实现，不注入则所有 KDE 程序是英文。
 export LD_PRELOAD="/usr/local/lib/libintl.so.8${LD_PRELOAD:+:$LD_PRELOAD}"
 dbus-run-session -- startplasma-wayland
 rc=$?
 /usr/local/bin/droiddeck-pipewire stop
 echo "== droiddeck-desktop: Plasma ended ($rc)"
-if [ "$rc" -eq 0 ] && [ -z "${DD_BOTTOM_DESKTOP:-}" ]; then
-  /usr/local/bin/droiddeck-steam-launch bigpicture
-  sleep 30
-fi
+# 2026-11-28 定制：桌面模式退出后不自动跳 Steam 大屏（当电脑用）
 exit $rc

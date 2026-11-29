@@ -1,0 +1,113 @@
+#!/bin/bash
+# 2026-11-28 定制：首次启动自动配置（国产源 / 中文输入 / 权限 / 自定义钩子）
+set -u
+MARK=/root/.config/.droiddeck-custom-done
+[ -f "$MARK" ] && exit 0
+mkdir -p /root/.config
+
+say(){ echo "== custom-setup: $*"; }
+# 确保脚本可执行（assets 释放时可能丢权限）
+chmod +x /usr/local/bin/droiddeck-* 2>/dev/null || true
+
+# 1) apt 换清华 arm64 源（官方源在国内极慢）
+if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
+  cat > /etc/apt/sources.list.d/ubuntu.sources <<'EOF'
+Types: deb
+URIs: https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports/
+Suites: resolute resolute-updates resolute-backports
+Components: main universe restricted multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+Types: deb
+URIs: https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports/
+Suites: resolute-security
+Components: main universe restricted multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+EOF
+  say "apt 源已换清华"
+fi
+
+# 1.5) 系统级默认语言（KDE 登录时读这个，比环境变量更硬）
+mkdir -p /etc/default
+printf 'LANG=zh_CN.UTF-8\nLANGUAGE=zh_CN:zh\n' > /etc/default/locale
+say "系统默认语言已设为 zh_CN.UTF-8"
+
+# 2) fcitx5 拼音配置（备用；默认不启用，见下面第 3 条）
+mkdir -p /root/.config/fcitx5
+if [ ! -f /root/.config/fcitx5/profile ]; then
+  cat > /root/.config/fcitx5/profile <<'EOF'
+[Groups/0]
+Name=默认
+Default Layout=us
+DefaultIM=pinyin
+
+[Groups/0/Items/0]
+Name=keyboard-us
+Layout=
+
+[Groups/0/Items/1]
+Name=pinyin
+Layout=
+
+[GroupOrder]
+0=默认
+EOF
+  say "fcitx5 拼音配置已写入"
+fi
+
+# 3) fcitx5 输入法（可选，默认不开）
+# 默认用 DroidDeck 自己的安卓键盘桥打中文；fcitx5 和它会抢输入，
+# 真要切到 fcitx5：在 /root/.config/droiddeck-custom.sh 写 export DD_USE_FCITX=1
+if [ "${DD_USE_FCITX:-1}" = 1 ]; then
+  mkdir -p /root/.config/autostart
+  cat > /root/.config/autostart/org.fcitx.Fcitx5.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Fcitx 5
+Exec=fcitx5 -d --replace
+Icon=fcitx
+X-KDE-autostart-after=panel
+EOF
+  say "fcitx5 已设为桌面自启（DD_USE_FCITX=1）"
+else
+  say "输入法：fcitx5 未启用（走安卓键盘桥）"
+fi
+
+# 4) 后端环境变量（GTK/Qt 都走 fcitx5）
+if [ -f /etc/environment ] && ! grep -q "GTK_IM_MODULE" /etc/environment 2>/dev/null; then
+  cat > /etc/environment <<'EOF'
+PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"
+GTK_IM_MODULE=fcitx
+QT_IM_MODULE=fcitx
+XMODIFIERS=@im=fcitx
+SDL_IM_MODULE=fcitx
+EOF
+  say "输入法环境变量已写"
+fi
+
+# 5) sudo 免密（proot 内本来就是 root，这条给 sudo 场景兜底）
+if [ -d /etc/sudoers.d ] && [ ! -f /etc/sudoers.d/010-droiddeck-nopasswd ]; then
+  echo 'root ALL=(ALL:ALL) NOPASSWD:ALL' > /etc/sudoers.d/010-droiddeck-nopasswd
+  chmod 440 /etc/sudoers.d/010-droiddeck-nopasswd 2>/dev/null
+  say "sudo 免密已配"
+fi
+
+# 6) 自定义钩子：以后想加东西，写进这个文件就行，每次启动自动执行
+if [ ! -f /root/.config/droiddeck-custom.sh ]; then
+  cat > /root/.config/droiddeck-custom.sh <<'EOF'
+#!/bin/bash
+# ============================================================
+# DroidDeck 自定义启动脚本
+# 想加什么就写在下面，每次进入 Linux 桌面都会自动执行。
+# 例子：
+#   apt install -y firefox             # 装软件
+#   export http_proxy=http://127.0.0.1:10809   # 设代理
+#   mkdir -p /root/我的目录
+# ============================================================
+EOF
+  chmod +x /root/.config/droiddeck-custom.sh
+  say "自定义钩子已创建：/root/.config/droiddeck-custom.sh"
+fi
+
+touch "$MARK"
+say "首次配置完成"

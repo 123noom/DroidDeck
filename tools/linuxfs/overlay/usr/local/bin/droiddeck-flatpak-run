@@ -12,6 +12,8 @@ if [ -n "${DD_INSIDE:-}" ] || [ -n "${GAMESCOPE_WAYLAND_DISPLAY:-}" ]; then
   export XDG_SESSION_TYPE=x11
   socket=(--nosocket=wayland --socket=x11)
 fi
+# 2026-11-28 定制：所有 flatpak 应用可访问主机文件
+socket+=(--filesystem=host)
 app=
 for arg in "$@"; do
   case $arg in -*) ;; *) app=$arg; break ;; esac

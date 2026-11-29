@@ -39,7 +39,11 @@ while [[ $wsi == *,sw,* ]]; do wsi=${wsi//,sw,/,}; done
 wsi=${wsi#,}; wsi=${wsi%,}
 if [ -n "$wsi" ]; then export MESA_VK_WSI_DEBUG=$wsi; else unset MESA_VK_WSI_DEBUG; fi
 export DD_DESKTOP_GPU_CHILD=1
-export MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink LIBGL_KOPPER_DRI2=true
+# 2026-11-28 定制：设 DD_GL=zink（默认，原行为）或 DD_GL=native（绕过 zink，试闪退）
+case "${DD_GL:-zink}" in
+  native) echo "== droiddeck-gpu: OpenGL 走原生驱动（已关闭 zink）" ;;
+  *) export MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink LIBGL_KOPPER_DRI2=true ;;
+esac
 [ -n "${DROIDDECK_GLTHREAD:-}" ] && export mesa_glthread=$DROIDDECK_GLTHREAD
 export APPIMAGE_EXTRACT_AND_RUN=1
 if ! command -v gamescopereaper >/dev/null 2>&1; then

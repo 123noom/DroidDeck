@@ -28,4 +28,10 @@ share() {
 status=0
 share Download Downloads || status=1
 share Documents Documents || status=1
+# 2026-11-28 定制：相册/相机/视频/音乐也链到家目录，聊天软件选文件时一眼可见
+share Pictures Pictures || status=1
+share DCIM DCIM || status=1
+share Movies Movies || status=1
+share Music Music || status=1
+share Recordings Recordings || status=1
 exit $status

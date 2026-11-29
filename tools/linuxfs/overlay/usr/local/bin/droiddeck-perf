@@ -1,0 +1,58 @@
+#!/bin/bash
+# 2026-11-28 定制：硬件性能调优（CPU 调度 / GPU 驱动 / 渲染线程）
+# 这个文件被 droiddeck-session 以 source 方式引入，导出变量对整棵会话树生效。
+set -u
+say(){ [ -n "${DD_DEBUG_DIR:-}" ] && echo "== perf: $*" 2>/dev/null; }
+
+# ---------- 1) 不让安卓把我们当后台进程随手杀 ----------
+# DroidDeck 自己会调 oom_score_adj，但日志显示有时被丢弃；这里再压一次
+if [ -w /proc/self/oom_score_adj ] 2>/dev/null; then
+  echo -1000 > /proc/self/oom_score_adj 2>/dev/null && say "oom_score_adj=-1000 已设" || say "oom_score_adj 设置被拒（安卓限制，忽略）"
+fi
+
+# ---------- 2) 文件句柄上限 ----------
+ulimit -Sn "$(ulimit -Hn)" 2>/dev/null || true
+say "open files: $(ulimit -Sn)"
+
+# ---------- 3) 识别性能核心（给需要跑满的任务用） ----------
+# 只做识别并导出变量，不强制绑核；DD_CPU_PIN=1 时才绑
+dd_best=""; dd_best_freq=0
+for c in /sys/devices/system/cpu/cpu[0-9]*; do
+  [ -r "$c/cpufreq/cpuinfo_max_freq" ] || continue
+  n=${c##*cpu}
+  f=$(cat "$c/cpufreq/cpuinfo_max_freq" 2>/dev/null || echo 0)
+  case "$f" in ''|*[!0-9]*) continue;; esac
+  if [ "$f" -gt "$dd_best_freq" ]; then dd_best_freq=$f; dd_best=$n
+  elif [ "$f" -eq "$dd_best_freq" ]; then dd_best="$dd_best,$n"; fi
+done
+export DD_PERF_CPUS="${dd_best:-}"
+export DD_PERF_FREQ_KHZ="${dd_best_freq:-0}"
+say "性能核: ${DD_PERF_CPUS:-未识别} @ ${DD_PERF_FREQ_KHZ} kHz"
+
+if [ "${DD_CPU_PIN:-0}" = 1 ] && [ -n "${DD_PERF_CPUS:-}" ] && command -v taskset >/dev/null 2>&1; then
+  taskset -pc "$DD_PERF_CPUS" $$ >/dev/null 2>&1 && say "已绑核到 $DD_PERF_CPUS"
+fi
+
+# ---------- 4) GPU：驱动选择 ----------
+# DD_GPU_DRIVER=auto(默认，用 App 选的那个) | 目录名(强制某个 Turnip)
+dd_drv_root=""
+for cand in "$HOME/files/linux_vulkan_drivers" "/root/../files/linux_vulkan_drivers" \
+            "$HOME/../files/linux_vulkan_drivers" "/data/data/com.droiddeck.launcher/files/linux_vulkan_drivers"; do
+  [ -d "$cand" ] && { dd_drv_root=$cand; break; }
+done
+if [ -n "${DD_GPU_DRIVER:-}" ] && [ "$DD_GPU_DRIVER" != auto ] && [ -n "$dd_drv_root" ] && [ -d "$dd_drv_root/$DD_GPU_DRIVER" ]; then
+  export VK_ICD_FILENAMES="$dd_drv_root/$DD_GPU_DRIVER/icd.json"
+  say "强制 Vulkan 驱动: $DD_GPU_DRIVER"
+else
+  say "Vulkan 驱动: 沿用 App 选择 (${VK_ICD_FILENAMES:-未设定})"
+fi
+[ -n "$dd_drv_root" ] && say "可用驱动: $(ls "$dd_drv_root" 2>/dev/null | tr '\n' ' ')"
+
+# ---------- 5) 渲染：多线程 + 减少同步等待 ----------
+export mesa_glthread="${mesa_glthread:-true}"
+export MESA_GLTHREAD=true
+export vblank_mode="${vblank_mode:-0}"
+export __GL_SHADER_DISK_CACHE="${__GL_SHADER_DISK_CACHE:-1}"
+export __GL_SHADER_DISK_CACHE_PATH="${__GL_SHADER_DISK_CACHE_PATH:-/root/.cache/mesa_shader_cache}"
+mkdir -p "$__GL_SHADER_DISK_CACHE_PATH" 2>/dev/null || true
+say "渲染优化: glthread=$mesa_glthread shader_cache=$__GL_SHADER_DISK_CACHE"

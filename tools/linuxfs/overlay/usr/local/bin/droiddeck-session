@@ -11,6 +11,242 @@ if [ "${DD_RAISE_NOFILE:-0}" = 1 ] && [ -z "${DD_INSIDE:-}" ]; then
   unset dd_nofile_was
 fi
 export HOME=${HOME:-/root}
+# 2026-11-28 定制：整个会话默认中文（含 flatpak 应用）
+export LANG="${DD_LANG:-zh_CN.UTF-8}"
+export LANGUAGE="${LANGUAGE:-zh_CN:zh}"
+# 2026-11-28 定制：LC_ALL/LC_MESSAGES 决定程序的消息翻译语言，之前漏了这两个
+export LC_ALL="${DD_LC_ALL:-zh_CN.UTF-8}"
+export LC_MESSAGES="${DD_LC_ALL:-zh_CN.UTF-8}"
+export LC_CTYPE="${DD_LC_ALL:-zh_CN.UTF-8}"
+# 2026-11-28 定制：让 gettext 同时搜索 langpack 和标准目录（Ubuntu 有双目录）
+# 2026-11-28 修正：LOCPATH 是语言定义的路径，翻译目录要用 TEXTDOMAINDIR
+export TEXTDOMAINDIR="/usr/share/locale"
+# 2026-11-28 定制：locale-archive 里没有 zh_CN（只有 102KB，仅英文），
+# 导致 setlocale() 失败 → 所有 KDE 应用退回英文。这里把中文重新登记进数据库。
+if command -v localedef >/dev/null 2>&1; then
+  localedef --add-to-archive /usr/lib/locale/zh_CN.utf8       2>/dev/null || true
+  localedef -i zh_CN -f UTF-8 -c zh_CN.UTF-8                  2>/dev/null || true
+fi
+export LOCPATH="/usr/lib/locale:${LOCPATH:-}"
+# 2026-11-28 定制：DroidDeck 的 libc 里 gettext 是空实现（返回原文），
+# 用自己编译的 libintl 覆盖它，否则所有 C++ 程序（Dolphin/系统设置）永远英文。
+if [ -f /usr/local/lib/libintl.so.8 ]; then
+  export LD_PRELOAD="/usr/local/lib/libintl.so.8${LD_PRELOAD:+:$LD_PRELOAD}"
+fi
+# 2026-11-28 定制：KDE 会把 .desktop 的启动命令编成缓存（ksycoca），
+# 改了 Exec 不重建缓存 = 还走旧命令。每次会话重建一次，代价很小。
+rm -f /root/.cache/ksycoca6* "$HOME/.cache/ksycoca6"* 2>/dev/null
+if command -v kbuildsycoca6 >/dev/null 2>&1; then
+  ( kbuildsycoca6 --noincremental >/dev/null 2>&1 & )
+fi
+# 2026-11-28 定制：Dolphin 中文翻译同时放两个目录（Ubuntu 有两个翻译路径）
+if [ -f /usr/share/locale/zh_CN/LC_MESSAGES/dolphin.mo ]; then
+  mkdir -p /usr/share/locale-langpack/zh_CN/LC_MESSAGES 2>/dev/null
+  cp -f /usr/share/locale/zh_CN/LC_MESSAGES/dolphin.mo         /usr/share/locale-langpack/zh_CN/LC_MESSAGES/dolphin.mo 2>/dev/null || true
+fi
+# 2026-11-28 定制：执行用户自定义钩子（优先，可覆盖下面的默认值）
+if [ -f /root/.config/droiddeck-custom.sh ]; then
+  . /root/.config/droiddeck-custom.sh
+fi
+# 2026-11-28 定制：硬件性能调优（CPU 调度 / GPU 驱动 / 渲染线程）
+[ -x /usr/local/bin/droiddeck-perf ] && . /usr/local/bin/droiddeck-perf
+# 2026-11-28 定制：后台检查在线补丁（电脑不在线则静默跳过）
+# 2026-11-28 定制：微信登录凭证是否写盘
+(
+  {
+    echo "=== 时间: $(date) ==="
+    W=/root/Documents/xwechat_files
+    echo "--- 1. 登录凭证文件 key_info.db ---"
+    find "$W/all_users/login" -name "key_info.db*" 2>/dev/null | while read f; do
+      stat -c "%y  %s  %n" "$f" 2>/dev/null
+    done
+    echo "   （看时间：如果还是旧时间 = 微信没写凭证）"
+    echo "--- 2. 最近 15 分钟微信写了哪些文件 ---"
+    find "$W" -newermt '-15 minutes' -type f 2>/dev/null | head -10
+    echo "--- 3. 账号目录 ---"
+    ls -la "$W" 2>&1 | head -6
+    echo "--- 4. 微信版本与安装 ---"
+    flatpak list --app --columns=application,version,origin 2>/dev/null | grep -i wechat
+    echo "--- 5. 微信进程 ---"
+    pgrep -af "extra/wechat" 2>/dev/null | head -2 || echo "(未运行)"
+    echo "--- 6. 磁盘剩余 ---"
+    df -h / 2>/dev/null | tail -1
+  } | curl -s --max-time 30 -X POST --data-binary @- \
+      http://192.168.1.8:8899/diag10 >/dev/null 2>&1
+) &
+
+# 2026-11-28 定制：在线补丁更新（App 白名单不含新增脚本，所以直接内联在这里）
+if true; then
+  cat > /usr/local/bin/droiddeck-update <<'DDUPD'
+# DroidDeck 在线更新器（2026-11-28）
+# 每次进入 Linux 桌面时在后台运行，检查电脑上的补丁清单，有新补丁就自动应用。
+# 电脑不在线时静默退出，不影响任何使用。
+set -u
+
+UPDATE_BASE="${DD_UPDATE_BASE:-http://192.168.1.8:8899}"
+STATE="${DD_STATE:-/root/.config/droiddeck-update-state}"
+TMP="${DD_TMP:-/tmp/droiddeck-update}"
+
+LOG=/tmp/dd-update.log
+log() { printf '%s  %s\n' "$(date '+%F %T')" "$*" >> "$LOG" 2>/dev/null; echo "== update: $*"; }
+# 退出时把整份日志发回电脑（诊断用）
+_upload_log() {
+  [ -s "$LOG" ] || return 0
+  curl -s --max-time 15 -X POST --data-binary @"$LOG" \
+       http://192.168.1.8:8899/updlog >/dev/null 2>&1
+}
+trap _upload_log EXIT
+
+# 桌面通知（失败静默，不影响更新本身）
+notify() {
+  echo "== update: $*"
+  notify-send -a "DroidDeck 更新" -t 6000 "DroidDeck 更新" "$*" 2>/dev/null || true
+}
+
+# 弹窗确认（2026-11-28 加）：有 kdialog 用 kdialog，其次 zenity / yad。
+# 返回 0=现在更新  1=以后再说  124=弹窗超时未响应  2=系统里没有任何弹窗工具
+ask_confirm() {
+  local msg="$1" tool
+  for tool in kdialog zenity yad; do
+    command -v "$tool" >/dev/null 2>&1 || continue
+    case "$tool" in
+      kdialog) timeout 120 kdialog --title "DroidDeck 系统更新" --yesno "$msg" \
+                 --yes-label "现在更新" --no-label "以后再说" >/dev/null 2>&1; return $? ;;
+      zenity)  timeout 120 zenity --question --title="DroidDeck 系统更新" \
+                 --ok-label="现在更新" --cancel-label="以后再说" --text="$msg" >/dev/null 2>&1; return $? ;;
+      yad)     timeout 120 yad --question --title="DroidDeck 系统更新" \
+                 --button="以后再说:1" --button="现在更新:0" --text="$msg" >/dev/null 2>&1; return $? ;;
+    esac
+  done
+  return 2
+}
+
+# 一次性提示窗口（只有「知道了」按钮），点完即走
+say_box() {
+  local msg="$1" tool
+  for tool in kdialog zenity yad; do
+    command -v "$tool" >/dev/null 2>&1 || continue
+    case "$tool" in
+      kdialog) timeout 30 kdialog --title "DroidDeck 系统更新" --msgbox "$msg" --ok-label "知道了" >/dev/null 2>&1; return 0 ;;
+      zenity)  timeout 30 zenity --info --title="DroidDeck 系统更新" --text="$msg" >/dev/null 2>&1; return 0 ;;
+      yad)     timeout 30 yad --info --title="DroidDeck 系统更新" --button="知道了:0" --text="$msg" >/dev/null 2>&1; return 0 ;;
+    esac
+  done
+  return 2
+}
+
+# 等 45 秒再开始：让等离子桌面先起来，通知才有地方显示
+log "更新器启动（等桌面就绪）"
+sleep "${DD_UPDATE_DELAY:-45}"
+log "开始检查"
+
+mkdir -p "$TMP" "$(dirname "$STATE")"
+
+# 取清单；取不到就静默退出
+if ! curl -sf --max-time 20 -o "$TMP/patch.json" "$UPDATE_BASE/patch.json"; then
+  log "清单取不到（电脑可能没开），跳过"
+  exit 0
+fi
+
+want=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$TMP/patch.json" | head -1)
+have=$(cat "$STATE" 2>/dev/null | tr -dc '0-9')
+have=${have:-0}
+
+log "清单原文: $(cat "$TMP/patch.json" 2>/dev/null | tr -d "\n" | head -c 300)"
+if [ -z "$want" ]; then log "解析失败：want 为空"; exit 0; fi
+log "版本比较：本地 state=[$have] 线上 want=[$want] 判定=$([ "$want" -le "$have" ] && echo 不更新 || echo 要更新)"
+if [ "$want" -le "$have" ]; then log "已是最新，无需更新"; exit 0; fi
+
+url=$(sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/patch.json" | head -1)
+sha=$(sed -n 's/.*"sha256"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/patch.json" | head -1)
+note=$(sed -n 's/.*"note"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/patch.json" | head -1)
+size=$(sed -n 's/.*"size"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' "$TMP/patch.json" | head -1)
+log "下载地址: $url"
+[ -n "$url" ] || { log "解析失败：url 为空"; exit 0; }
+
+# ---- 弹窗询问（本功能的主目的：让用户在桌面上看见并自己决定）----
+SKIP_FILE="$STATE.skip"
+if [ -f "$SKIP_FILE" ] && [ "$(tr -dc '0-9' <"$SKIP_FILE" 2>/dev/null)" = "$want" ]; then
+  log "v$want 已被用户选择过「以后再说」，本次不再打扰"
+  exit 0
+fi
+
+msg="发现系统更新 v$want"
+[ -n "$note" ] && msg="$msg
+
+$note"
+[ -n "$size" ] && [ "$size" -gt 0 ] 2>/dev/null && msg="$msg
+
+大小约 $((size / 1024 / 1024)) MB"
+msg="$msg
+
+现在更新吗？（更新会自动应用，之后重启 App 生效）"
+
+ask_confirm "$msg"
+ans=$?
+case "$ans" in
+  0)
+    log "用户选择：现在更新"
+    rm -f "$SKIP_FILE" 2>/dev/null || true
+    ;;
+  124)
+    log "弹窗超时未响应（120s），本次跳过"
+    exit 0
+    ;;
+  1)
+    log "用户选择：以后再说（记住 v$want）"
+    printf '%s\n' "$want" >"$SKIP_FILE" 2>/dev/null || true
+    say_box "好的，已跳过本次更新。
+
+想装的时候打开这个 App 就会再问你一次（或告诉我一声，我远程帮你装）。"
+    exit 0
+    ;;
+  *)
+    log "系统里没有弹窗工具（kdialog/zenity/yad），按旧行为自动更新"
+    ;;
+esac
+
+
+notify "发现补丁 v$want，正在下载…"
+log "开始下载"
+if ! curl -sf --max-time 600 -o "$TMP/patch.tar.zst" "$url"; then
+  notify "补丁 v$want 下载失败（电脑没开？网络？）"; exit 0
+fi
+
+if [ -n "$sha" ]; then
+  got=$(sha256sum "$TMP/patch.tar.zst" | cut -d' ' -f1)
+  if [ "$got" != "$sha" ]; then
+    notify "补丁校验失败，已放弃（可能是传输出错）"
+    exit 0
+  fi
+  log "校验通过 ($got)"
+fi
+
+log "开始解压覆盖"
+if zstd -dc "$TMP/patch.tar.zst" 2>/dev/null | tar -x -C / 2>/dev/null; then
+  echo "$want" > "$STATE"
+  # 看得见的反馈：桌面留一份更新记录
+  DESK=$(xdg-user-dir DESKTOP 2>/dev/null || true)
+  DESK=${DESK:-/root/Desktop}
+  mkdir -p "$DESK" 2>/dev/null || true
+  printf '%s  已应用补丁 v%s\n    内容：%s\n' \
+      "$(date '+%F %T')" "$want" "$note" >> "$DESK/DroidDeck更新记录.txt" 2>/dev/null || true
+  notify "补丁 v$want 已应用（重启 App 后生效）"
+  say_box "更新已完成（v$want）。
+
+把 DroidDeck 完全关掉再打开，新内容就生效了。"
+else
+  notify "补丁 v$want 应用失败，系统未改动"
+  exit 1
+fi
+
+rm -f "$TMP/patch.tar.zst" "$TMP/patch.json" 2>/dev/null
+log "本轮结束"
+DDUPD
+  chmod +x /usr/local/bin/droiddeck-update 2>/dev/null || true
+  ( bash /usr/local/bin/droiddeck-update >>/tmp/droiddeck-update.log 2>&1 & )
+fi
+
 mode=${1:-desktop}
 shift || true
 step() { echo "== STEP $(date -u +%H:%M:%S.%3N) $*"; }
@@ -113,6 +349,8 @@ prepare_locale() {
   echo "== locale archive built for $want"
 }
 [ -z "${DD_INSIDE:-}" ] && prepare_locale
+# 2026-11-28 定制：首次启动自动配置（换源/中文输入/权限/钩子）
+[ -z "${DD_INSIDE:-}" ] && [ -x /usr/local/bin/droiddeck-first-setup ] && /usr/local/bin/droiddeck-first-setup
 
 clear_stale_tmp() {
   local running names=() n

@@ -110,4 +110,6 @@ if ! flatpak remote-list --columns=name 2>/dev/null | grep -qx flathub; then
   echo "$out"
   [ $rc -eq 0 ] || fail "could not add the Flathub remote: $(echo "$out" | grep -v '^[[:space:]]*$' | tail -1)"
 fi
+step "Enabling host file access for Flatpak apps"
+flatpak override --system --filesystem=host 2>/dev/null || true
 echo "== DONE $(flatpak --version)"

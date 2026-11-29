@@ -129,8 +129,8 @@ internal fun DesktopPage(s: FrontEndState, a: FrontEndActions, modifier: Modifie
         scrim = { lifted ->
             WallFade()
             Box(Modifier.graphicsLayer { val v = lifted(); alpha = 1f - v; translationY = -12.dp.toPx() * v }) {
-                // [cn28 定制] 隐藏「模拟器与应用」整块：桌面只留标题 + 安装/打开桌面
-            if (false) DesktopDock(s, a, installed, apps, openFrom = ::openFrom)
+                // [cn47 定制] 恢复「应用」卡片行，但只显示已装应用（不显示模拟器/游戏）
+                if (true) DesktopDock(s, a, emptyList(), apps, openFrom = ::openFrom)
             }
         },
         words = {
@@ -177,7 +177,8 @@ private fun DesktopDock(
     val colors = MaterialTheme.colorScheme
     val pal = LocalPalette.current
     val narrow = LocalNarrowPane.current
-    val available = s.emulators.filter { !it.installed }
+    // [cn47 定制] 不显示「可安装的模拟器」卡片（办公版不做游戏）
+    val available = emptyList<com.droiddeck.launcher.frontend.Emulator>()
     val flatpaks = com.droiddeck.launcher.store.StoreState.installed.filter { f -> apps.none { it.key == "flatpak:${f.id}" } }
     val keys = installed.map { "emu:${it.id}" } + apps.map { "user:${it.key}" } + flatpaks.map { "flatpak:${it.id}" }
     var lastAt by remember { mutableStateOf<Rect?>(null) }

@@ -143,7 +143,7 @@ internal object SettingsIndex {
 
         sh(R.string.drawer_page_display, R.string.display_session, "resolution", "scaling", "hdr", "refresh", "zero-copy"),
         sh(R.string.drawer_page_display, R.string.sheet_graphics_drivers, "turnip", "driver", "gpu", "adreno", "mali"),
-        sh(R.string.mode_tab_steam, R.string.setup_offline, "offline", "steam"),
+        // [cn47 定制] 去掉「Steam 离线模式」搜索项（办公版不涉及 Steam）
         sh(R.string.mode_audio, R.string.mode_mic, "microphone", "voice"),
         sh(R.string.mode_session, R.string.mode_suspend, "sleep", "background"),
         sh(R.string.stores_tab_library, R.string.stores_tab_library, "second library", "sd card", "steam library"),

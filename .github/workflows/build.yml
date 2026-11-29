@@ -285,6 +285,26 @@ jobs:
           # 注意：KConfig 只认 key=value 无空格，程序生成的格式会让 Dolphin 静默死亡
           mkdir -p "$L/root/.config"
           cp tools/prebuilts/dd-extras/dolphinrc "$L/root/.config/dolphinrc"
+          # 三星实机的 8 个功能脚本（微信多开/Chrome/CPU 核数/agent）+ 远程通道自启
+          # 这些都是补丁 206 里有的，APK 必须同样自带，否则重装就退回到"要手动开终端"
+          mkdir -p "$L/usr/local/bin" "$L/root/.config/autostart"
+          cp tools/prebuilts/dd-extras/dd-wx.sh "$L/usr/local/bin/"
+          cp tools/prebuilts/dd-extras/dd-mark-wechat.sh "$L/usr/local/bin/"
+          cp tools/prebuilts/dd-extras/reclass-wechat2-v2.sh "$L/usr/local/bin/"
+          cp tools/prebuilts/dd-extras/dd-chrome-launch "$L/usr/local/bin/"
+          cp tools/prebuilts/dd-extras/dd-more-cores "$L/usr/local/bin/"
+          cp tools/prebuilts/dd-extras/dd-agent.sh "$L/usr/local/bin/"
+          cp tools/prebuilts/dd-extras/dd-agent-toggle.sh "$L/usr/local/bin/"
+          cp tools/prebuilts/dd-extras/droiddeck-agent "$L/usr/local/bin/"
+          chmod 755 "$L/usr/local/bin/dd-wx.sh" "$L/usr/local/bin/dd-mark-wechat.sh" \
+                    "$L/usr/local/bin/reclass-wechat2-v2.sh" "$L/usr/local/bin/dd-chrome-launch" \
+                    "$L/usr/local/bin/dd-more-cores" "$L/usr/local/bin/dd-agent.sh" \
+                    "$L/usr/local/bin/dd-agent-toggle.sh" "$L/usr/local/bin/droiddeck-agent"
+          # 远程通道：ddcontrol.py + 固定 token + 进桌面自动启动
+          cp tools/prebuilts/dd-extras/ddcontrol.py "$L/usr/local/bin/"
+          printf 'droiddeck2026\n' > "$L/root/.config/ddcontrol.token"
+          chmod 600 "$L/root/.config/ddcontrol.token"
+          cp tools/prebuilts/dd-extras/ddcontrol.desktop "$L/root/.config/autostart/"
           echo "=== 中文环境注入结果 ==="
           ls -l "$L/usr/local/lib/libintl.so.8"
           ls -l "$L/usr/lib/locale/locale-archive"

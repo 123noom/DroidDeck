@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=远程通道
+Comment=进桌面自动开启，用于电脑侧维护
+Exec=/usr/bin/python3 /usr/local/bin/ddcontrol.py 8910
+Hidden=false
+NoDisplay=true
+X-KDE-autostart-after=panel
+X-GNOME-Autostart-enabled=true

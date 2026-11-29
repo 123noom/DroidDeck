@@ -1,6 +1,9 @@
 #!/bin/bash
 set -u
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE XDG_SESSION_DESKTOP=KDE DESKTOP_SESSION=plasma
+# cn38: 告诉 Qt/GTK 程序去哪里找输入法。缺这几行时 fcitx5 虽然在跑，
+# 但 Konsole/Dolphin 等程序完全不会去连它 —— 表现就是「中文输入法不能用」。
+export QT_IM_MODULE=fcitx GTK_IM_MODULE=fcitx XMODIFIERS=@im=fcitx
 export KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 KDE_APPLICATIONS_AS_SCOPE=0
 export QT_QPA_PLATFORM="wayland;xcb" GDK_BACKEND=wayland,x11 SDL_VIDEODRIVER=wayland,x11
 unset QT_QPA_PLATFORMTHEME

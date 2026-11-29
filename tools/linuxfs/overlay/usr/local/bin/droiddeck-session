@@ -368,7 +368,16 @@ export GAMESCOPE_FORCE_VULKAN_REALTIME=${DD_GAMESCOPE_REALTIME:-0}
 start_agent() {
   [ -n "${DD_LAUNCH_DIR:-}" ] && [ -x /usr/local/bin/droiddeck-agent ] || return 0
   mkdir -p "$DD_LAUNCH_DIR/agent"
+  # cn38: 直接导出 DISPLAY。agent 判断"有没有显示服务器"只看这个变量，
+  # X 连接本身它会自己重连（FocusWatcher 有 retry），所以不必等 XWayland 就绪。
+  # 不导出的话 hello.json 里 focus 永远是 false，桌面点输入框就不弹键盘。
+  export DISPLAY=:0
   /usr/local/bin/droiddeck-agent "$@" 2>&1 &
+  # cn38: 启动 Wayland 输入法协议客户端。它监听输入框焦点并写 agent/ime.json，
+  # App 侧据此决定弹不弹软键盘。此前无人启动它，所以桌面键盘功能一直是死的。
+  if [ -x /usr/local/bin/droiddeck-ime ]; then
+    /usr/local/bin/droiddeck-ime >/dev/null 2>&1 &
+  fi
 }
 nap() {
   [ -n "${dd_nap_fd:-}" ] || exec {dd_nap_fd}<> <(:)

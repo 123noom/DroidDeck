@@ -5907,9 +5907,9 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_BUTTON_RELEASE -> {
                 val quick = !touch || event.eventTime - event.downTime < android.view.ViewConfiguration.getLongPressTimeout()
-                // cn36：只有「手指触摸」才算点了输入框。鼠标点击不弹软键盘 ——
-                // 用鼠标的人通常配了实体键盘，软键盘弹出来只会挡视线。
-                if (!pressMoved && quick && touch) lastUserPressMs = android.os.SystemClock.uptimeMillis()
+                // cn36b：用户要求「只要开着虚拟键盘，鼠标点击也要能唤起软键盘」——
+                // 不再区分触摸/鼠标，用起来省事。开关关掉时仍然完全不弹（见 desktopTextInput）。
+                if (!pressMoved && quick) lastUserPressMs = android.os.SystemClock.uptimeMillis()
             }
         }
     }

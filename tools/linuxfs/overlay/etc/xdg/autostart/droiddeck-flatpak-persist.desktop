@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=DroidDeck flatpak persist fix
+Comment=make flatpak apps (WeChat) keep their data and see the user's files
+Exec=/usr/local/bin/fix-flatpak-persist.sh
+NoDisplay=true
+X-KDE-autostart-after=panel
+X-GNOME-Autostart-enabled=true

@@ -275,6 +275,15 @@ jobs:
           cp tools/prebuilts/zh-cn/locale-archive "$L/usr/lib/locale/locale-archive"
           chmod 600 "$L/usr/lib/locale/locale-archive"
           tar xzf tools/prebuilts/zh-cn/zh-cn-full.tgz -C "$L/usr/share/locale/"
+          # Dolphin 崩溃修复（2026-11-29）：testparm/net 变同名空目录
+          # 源码 findExecutable() 要求「普通文件+可执行」，目录不满足 → KIO 直接 return
+          # → 不创建 QProcess → 不触发 Qt 的 pipe 自锁（proot 下会无限等）
+          rm -f "$L/usr/bin/testparm" "$L/usr/bin/net"
+          mkdir -p "$L/usr/bin/testparm" "$L/usr/bin/net"
+          # Dolphin 配置：禁用缩略图（glycin 解码器在 proot 里崩 → 带崩 kioworker）
+          # 注意：KConfig 只认 key=value 无空格，程序生成的格式会让 Dolphin 静默死亡
+          mkdir -p "$L/root/.config"
+          cp tools/prebuilts/dd-extras/dolphinrc "$L/root/.config/dolphinrc"
           echo "=== 中文环境注入结果 ==="
           ls -l "$L/usr/local/lib/libintl.so.8"
           ls -l "$L/usr/lib/locale/locale-archive"

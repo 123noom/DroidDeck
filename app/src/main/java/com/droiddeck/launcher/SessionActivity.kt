@@ -5927,7 +5927,12 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     private fun updateDesktopKeyboardButton() {
         val button = desktopKeyboardButton ?: return
-        val show = desktopTextInput() && AgentGuest.desktopTextField && !pcKeyboardOpen &&
+        // cn41: 去掉 AgentGuest.desktopTextField 这个条件。
+        // 它依赖 Wayland 输入法协议（zwp_input_method_v1），而 DroidDeck 的合成器
+        // 不会向客户端投递该协议事件，ime.json 永远不生成，desktopTextField 恒为 false，
+        // 于是这个按钮永远不显示 —— 用户根本没有入口手动弹键盘。
+        // 改为：桌面模式下只要没开 PC 键盘就常驻显示，点一下直接 show()。
+        val show = desktopTextInput() && !pcKeyboardOpen &&
             !(keyboard?.let { it.shown && (Build.VERSION.SDK_INT < 30 || it.imeShowing) } ?: false)
         val visibility = if (show) View.VISIBLE else View.GONE
         if (button.visibility == visibility) return

@@ -211,6 +211,10 @@ internal class ProtonMenu(
     }
 
     internal fun ensureAutoUpdates(now: Long = System.currentTimeMillis()) {
+        // cn33（办公版）：本版没有 Steam 入口，Proton 是给 Steam 游戏用的兼容层。
+        // 原逻辑每 15 分钟就会重试一次自动下载（400 MB），下不下来就弹「安装失败」，
+        // 对桌面办公用户毫无意义且反复骚扰。Steam 程序不存在时直接不碰 Proton。
+        if (!java.io.File(activity.filesDir, "linuxfs/root/.local/share/Steam/steam.sh").exists()) return
         if (activity.isFinishing || activity.isDestroyed || !idle() || protonBusyId != null ||
             ProtonExtras.installInProgress || ProtonExtras.prefetching || SessionState.running || LinuxRuntimeInstaller.isBusy() ||
             SessionState.phase !in setOf(SessionPhase.IDLE, SessionPhase.FAILED) ||

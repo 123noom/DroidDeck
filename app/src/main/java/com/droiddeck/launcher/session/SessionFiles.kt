@@ -478,7 +478,12 @@ object SessionFiles {
         }
 
         private fun mark(target: File): String? =
-            if (target.isFile) "${target.length()} ${target.lastModified()} ${target.canExecute()}" else null
+            // cn39: 原来带 lastModified()，但 Android 文件系统记录的 mtime 是
+            // "整秒 + 毫秒"，而这里存的时候拿到的常常是整秒值，两者永远对不上，
+            // 导致每次启动桌面都把 123 个白名单文件全部判定"被改过"并重铺一遍。
+            // 副作用：用户的任何手工修改都会被冲掉，dd-restage 锁 fingerprint 也没用。
+            // 只用大小 + 可执行位，指纹稳定；同大小内容改动会漏判，但我们不依赖这个场景。
+            if (target.isFile) "${target.length()} ${target.canExecute()}" else null
     }
 
     private fun stageStartupMovie(source: File, directory: File, name: String): Boolean {

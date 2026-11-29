@@ -261,6 +261,25 @@ jobs:
         if: steps.preloads.outputs.cache-hit != 'true'
         run: python3 tools/components/prepare.py runtime
 
+      # cn31 定制：把中文环境固化进系统，装出来天生中文（2026-11-29）
+      # 三件套来自三星实机（已验证中文正常）：libintl.so.8 顶掉魔改 libc 的空 gettext、
+      # 完整 locale-archive（3.6MB）、377 个 zh_CN 翻译
+      - name: Inject the Chinese runtime (cn31)
+        run: |
+          set -e
+          L=app/src/main/assets/linuxfs
+          mkdir -p "$L/usr/local/lib" "$L/usr/lib/locale" "$L/usr/share/locale"
+          cp tools/prebuilts/zh-cn/libintl.so.8 "$L/usr/local/lib/libintl.so.8"
+          chmod 755 "$L/usr/local/lib/libintl.so.8"
+          ln -sf libintl.so.8 "$L/usr/local/lib/libintl.so"
+          cp tools/prebuilts/zh-cn/locale-archive "$L/usr/lib/locale/locale-archive"
+          chmod 600 "$L/usr/lib/locale/locale-archive"
+          tar xzf tools/prebuilts/zh-cn/zh-cn-full.tgz -C "$L/usr/share/locale/"
+          echo "=== 中文环境注入结果 ==="
+          ls -l "$L/usr/local/lib/libintl.so.8"
+          ls -l "$L/usr/lib/locale/locale-archive"
+          ls "$L/usr/share/locale/zh_CN/LC_MESSAGES/"*.mo | wc -l
+
       - name: Build the Mali bridge's Linux side
         run: python3 tools/components/prepare.py vkbridge
 

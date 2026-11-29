@@ -279,7 +279,9 @@ jobs:
           # Dolphin 崩溃修复（2026-11-29）：testparm/net 变同名空目录
           # 源码 findExecutable() 要求「普通文件+可执行」，目录不满足 → KIO 直接 return
           # → 不创建 QProcess → 不触发 Qt 的 pipe 自锁（proot 下会无限等）
-          rm -f "$L/usr/bin/testparm" "$L/usr/bin/net"
+          # 用 rm -rf：命中 prepared-components 缓存时这两个已经是目录，rm -f 会报
+          # "Is a directory" 并以退出码 1 把整个 job 弄挂（2026-11-29 20:33 实测）
+          rm -rf "$L/usr/bin/testparm" "$L/usr/bin/net"
           mkdir -p "$L/usr/bin/testparm" "$L/usr/bin/net"
           # 关键：项目校验只接受普通文件（entry.isfile()），空目录进不了 prepared-components
           # 所以放占位文件，让目录本身能被 pack 进去

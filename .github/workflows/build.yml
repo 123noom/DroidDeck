@@ -271,7 +271,8 @@ jobs:
           mkdir -p "$L/usr/local/lib" "$L/usr/lib/locale" "$L/usr/share/locale"
           cp tools/prebuilts/zh-cn/libintl.so.8 "$L/usr/local/lib/libintl.so.8"
           chmod 755 "$L/usr/local/lib/libintl.so.8"
-          ln -sf libintl.so.8 "$L/usr/local/lib/libintl.so"
+          # 注意：不要建 libintl.so 软链 —— 项目校验脚本 ValueError: Symlink in prepared components
+          # （session 里的 LD_PRELOAD 用的是明确路径 libintl.so.8，不需要软链）
           cp tools/prebuilts/zh-cn/locale-archive "$L/usr/lib/locale/locale-archive"
           chmod 600 "$L/usr/lib/locale/locale-archive"
           tar xzf tools/prebuilts/zh-cn/zh-cn-full.tgz -C "$L/usr/share/locale/"

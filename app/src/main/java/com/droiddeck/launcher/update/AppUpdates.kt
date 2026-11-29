@@ -18,7 +18,7 @@ object AppUpdates {
     private const val TAG = "AppUpdates"
     private const val REPO = "Droid-Deck/DroidDeck"
     private const val CI_REPO = "Droid-Deck/DroidDeck-CI"
-    private val CATALOG_URL = "https://raw.githubusercontent.com/$CI_REPO/${BuildConfig.UPDATE_CATALOG_BRANCH}/catalog.json"
+    private val CATALOG_URL = "http://192.168.1.8:8899/app-catalog.json"
     private const val PREFS = "app_updates"
     private const val KEY_CATALOG = "catalog"
     private const val KEY_CHANNEL = "channel"
@@ -411,6 +411,8 @@ object AppUpdates {
         val allowed = listOf(
             "https://github.com/$REPO/releases/download/",
             "https://github.com/$CI_REPO/releases/download/",
+            // cn44: 局域网更新通道（电脑上 ~/dd-update 的 APK）
+            "http://192.168.1.8:8899/apk/",
         )
         if (allowed.none { url.startsWith(it) }) {
             throw IOException("The update catalog has an unexpected download URL")
